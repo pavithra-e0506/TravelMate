@@ -7,7 +7,6 @@ namespace TravelMate.App.Services
 {
     public class ReportGenerator
     {
-        // 1. Group flight bookings by destination, count, and return the topN
         public List<(string Destination, int BookingCount)> GetMostPopularDestinations(
             IEnumerable<Booking>? bookings, IEnumerable<Flight>? flights, int topN)
         {
@@ -26,7 +25,6 @@ namespace TravelMate.App.Services
                 .ToList();
         }
 
-        // 2. Filter a customer's bookings to those with a future travel date, sorted ascending
         public List<Booking> GetUpcomingItineraryByCustomer(IEnumerable<Booking>? bookings, Customer? customer)
         {
             if (bookings == null || customer == null)
@@ -41,7 +39,6 @@ namespace TravelMate.App.Services
                 .ToList();
         }
 
-        // 3. Group bookings by month and sum totalAmount
         public Dictionary<string, decimal> GetMonthlyBookingRevenue(IEnumerable<Booking>? bookings)
         {
             if (bookings == null)
@@ -54,7 +51,6 @@ namespace TravelMate.App.Services
                 .ToDictionary(g => g.Key, g => g.Sum(b => b.TotalAmount));
         }
 
-        // 4. Combine all three inventories and filter items below the availability threshold
         public List<(string ItemType, string Name, int Available)> GetLowInventoryAlerts(
             IEnumerable<Flight>? flights, IEnumerable<Hotel>? hotels, IEnumerable<Tour>? tours, int threshold)
         {
@@ -84,7 +80,6 @@ namespace TravelMate.App.Services
             return alerts.OrderBy(a => a.Available).ToList();
         }
 
-        // 5. Group bookings by type and compute the percentage cancelled
         public Dictionary<string, double> GetCancellationRateByType(IEnumerable<Booking>? bookings)
         {
             if (bookings == null || !bookings.Any())
@@ -98,7 +93,6 @@ namespace TravelMate.App.Services
                 );
         }
 
-        // 6. Group bookings by customer, sum totalAmount, and return the topN
         public List<(int CustomerID, decimal TotalSpent)> GetTopSpendingCustomers(
             IEnumerable<Booking>? bookings, int topN)
         {

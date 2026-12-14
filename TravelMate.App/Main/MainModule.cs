@@ -63,7 +63,7 @@ namespace TravelMate.App.Main
                         case "2": HandleFlightMenu(); break;
                         case "3": HandleHotelMenu(); break;
                         case "4": HandleTourMenu(); break;
-                        case "5": HandleBookingMenu(); break;
+                        case "5": await HandleBookingMenu(); break;
                         case "6": HandlePaymentMenu(); break;
                         case "7": RunDomainOperationsDemo(); break;
                         case "8": HandleReportsMenu(); break;
@@ -298,10 +298,19 @@ namespace TravelMate.App.Main
         }
 
         // ==================== 5. BOOKING OPERATIONS ====================
-        private void HandleBookingMenu()
+        private async Task HandleBookingMenu()
         {
+            Console.WriteLine("\n--- Existing Bookings ---");
+            var existingBookings = _bookingService.GetAllBookings();
+            Console.WriteLine("BookingID | CustomerID | BookingType | ReferenceID | Status | TotalAmount");
+            Console.WriteLine("----------|------------|-------------|-------------|--------|------------");
+            foreach (var booking in existingBookings)
+            {
+                Console.WriteLine($"{booking.BookingID,-10}| {booking.CustomerID,-10}| {booking.BookingType,-11}| {booking.ReferenceID,-11}| {booking.Status,-6}| {new Money(booking.TotalAmount)}");
+            }
+
             Console.WriteLine("\n--- Booking Operations ---");
-            Console.WriteLine("1. Get By ID | 2. View All (Top 20) | 3. Add Booking | 4. Update Status | 5. Delete | 6. Cancel Booking | 7. Calculate Refund");
+            Console.WriteLine("1. Get By ID | 2. View All (Top 20) | 3. Add Booking | 4. Update Status | 5. Delete | 6. Cancel Booking | 7. Calculate Refund | 8. Create Package");
             Console.Write("Choice: ");
             switch (Console.ReadLine())
             {
@@ -314,18 +323,33 @@ namespace TravelMate.App.Main
                     foreach (var b in all.Take(20)) Console.WriteLine(b);
                     break;
                 case "3":
+                    var customerId = ReadInt("Customer ID: ");
+                    var bookingDate = ReadDate("Booking Date (yyyy-MM-dd): ");
+                    var travelDate = ReadDate("Travel Date (yyyy-MM-dd): ");
+                    var bookingType = ReadString("Type (Flight / Hotel / Tour): ");
+                    int nights = 1;
+
+                    string normalizedType = bookingType.Trim().ToLowerInvariant();
+                    if (normalizedType == "hotel")
+                        nights = ReadOptionalInt("Number of Nights (default 1): ", 1);
+
+                    DisplayAvailableInventory(normalizedType);
+                    var referenceId = ReadInt("Reference ID (choose from the available items above): ");
+
                     var bNew = new StandardBooking
                     {
-                        CustomerID = ReadInt("Customer ID: "),
-                        BookingDate = ReadDate("Booking Date (yyyy-MM-dd): "),
-                        TravelDate = ReadDate("Travel Date (yyyy-MM-dd): "),
-                        BookingType = ReadString("Type (Flight / Hotel / Tour): "),
-                        ReferenceID = ReadInt("Reference ID (FlightID/HotelID/TourID): "),
+                        CustomerID = customerId,
+                        BookingDate = bookingDate,
+                        TravelDate = travelDate,
+                        BookingType = bookingType,
+                        ReferenceID = referenceId,
                         Status = "Confirmed",
-                        TotalAmount = ReadDecimal("Total Amount: ")
+                        Nights = nights
                     };
+
                     _bookingService.AddBooking(bNew);
                     Console.WriteLine($"[OK] Booking created with ID {bNew.BookingID}");
+                    PrintBookingPriceBreakdown(bNew);
                     break;
                 case "4":
                     var bUpd = _bookingService.GetBookingById(ReadInt("Booking ID to update: "));
@@ -346,6 +370,32 @@ namespace TravelMate.App.Main
                     int refId = ReadInt("Booking ID for refund calculation: ");
                     decimal refund = _bookingService.CalculateRefund(refId);
                     Console.WriteLine($"[OK] Eligible Refund Amount: {new Money(refund)}");
+                    break;
+                case "8":
+                    var packageCustomer = _customerService.GetCustomerById(ReadInt("Customer ID: "));
+                    Console.WriteLine("\nAvailable Flights:");
+                    foreach (var flight in _flightService.GetAllFlights())
+                        Console.WriteLine($"  FlightID: {flight.FlightID} | {flight.Origin} -> {flight.Destination} | Seats: {flight.SeatsAvailable} | Unit Price: {new Money(flight.Price)}");
+                    var packageFlight = _flightService.GetFlightById(ReadInt("Flight ID: "));
+
+                    Console.WriteLine("\nAvailable Hotels:");
+                    foreach (var hotel in _hotelService.GetAllHotels())
+                        Console.WriteLine($"  HotelID: {hotel.HotelID} | {hotel.HotelName} ({hotel.City}) | Rooms: {hotel.RoomsAvailable} | Price/Night: {new Money(hotel.PricePerNight)}");
+                    var packageHotel = _hotelService.GetHotelById(ReadInt("Hotel ID: "));
+
+                    Console.WriteLine("\nAvailable Tours:");
+                    foreach (var tour in _tourService.GetAllTours())
+                        Console.WriteLine($"  TourID: {tour.TourID} | {tour.TourName} ({tour.City}) | Slots: {tour.SlotsAvailable} | Unit Price: {new Money(tour.Price)}");
+                    var packageTour = _tourService.GetTourById(ReadInt("Tour ID: "));
+                    int packageNights = ReadOptionalInt("Number of Nights (default 1): ", 1);
+
+                    var package = await _bookingService.BookPackageAsync(packageCustomer, packageFlight, packageHotel, packageTour, packageNights);
+                    Console.WriteLine($"[OK] Package created with ID {package.BookingID}");
+                    Console.WriteLine($"  Flight: {new Money(packageFlight.Price)}");
+                    Console.WriteLine($"  Hotel: {new Money(packageHotel.PricePerNight)} x {packageNights} nights = {new Money(packageHotel.PricePerNight * packageNights)}");
+                    Console.WriteLine($"  Tour: {new Money(packageTour.Price)}");
+                    Console.WriteLine("  Package Discount: 10%");
+                    Console.WriteLine($"  Final Total: {new Money(package.TotalAmount)}");
                     break;
                 default:
                     Console.WriteLine("[!] Invalid sub-option.");
@@ -571,6 +621,63 @@ namespace TravelMate.App.Main
             Console.Write(prompt);
             string? val = Console.ReadLine();
             return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
+        }
+
+        private static int ReadOptionalInt(string prompt, int defaultValue)
+        {
+            Console.Write(prompt);
+            string? input = Console.ReadLine();
+            if (string.IsNullOrWhiteSpace(input))
+                return defaultValue;
+            return int.Parse(input);
+        }
+
+        private void DisplayAvailableInventory(string type)
+        {
+            Console.WriteLine($"\n--- Available {char.ToUpper(type[0]) + type[1..]} Inventory ---");
+            switch (type.Trim().ToLowerInvariant())
+            {
+                case "flight":
+                    foreach (var item in _flightService.GetAllFlights())
+                        Console.WriteLine($"FlightID: {item.FlightID} | {item.Origin} -> {item.Destination} | Seats: {item.SeatsAvailable} | Price: {new Money(item.Price)}");
+                    break;
+                case "hotel":
+                    foreach (var item in _hotelService.GetAllHotels())
+                        Console.WriteLine($"HotelID: {item.HotelID} | {item.HotelName} ({item.City}) | Rooms: {item.RoomsAvailable} | Price/Night: {new Money(item.PricePerNight)}");
+                    break;
+                case "tour":
+                    foreach (var item in _tourService.GetAllTours())
+                        Console.WriteLine($"TourID: {item.TourID} | {item.TourName} ({item.City}) | Slots: {item.SlotsAvailable} | Price: {new Money(item.Price)}");
+                    break;
+                default:
+                    Console.WriteLine("[!] Unknown type or no inventory available.");
+                    break;
+            }
+        }
+
+        private void PrintBookingPriceBreakdown(StandardBooking booking)
+        {
+            Console.WriteLine("\n--- Booking Price Breakdown ---");
+            if (booking.BookingType.Equals("Flight", StringComparison.OrdinalIgnoreCase))
+            {
+                var flight = _flightService.GetFlightById(booking.ReferenceID);
+                Console.WriteLine($"  Flight Unit Price: {new Money(flight.Price)}");
+                Console.WriteLine("  Quantity: 1");
+            }
+            else if (booking.BookingType.Equals("Hotel", StringComparison.OrdinalIgnoreCase))
+            {
+                var hotel = _hotelService.GetHotelById(booking.ReferenceID);
+                Console.WriteLine($"  Hotel Unit Price/Night: {new Money(hotel.PricePerNight)}");
+                Console.WriteLine($"  Nights: {booking.Nights}");
+                Console.WriteLine($"  Calculated Subtotal: {new Money(hotel.PricePerNight * booking.Nights)}");
+            }
+            else if (booking.BookingType.Equals("Tour", StringComparison.OrdinalIgnoreCase))
+            {
+                var tour = _tourService.GetTourById(booking.ReferenceID);
+                Console.WriteLine($"  Tour Unit Price: {new Money(tour.Price)}");
+                Console.WriteLine("  Quantity: 1");
+            }
+            Console.WriteLine($"  Final Total: {new Money(booking.TotalAmount)}");
         }
     }
 }

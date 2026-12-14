@@ -27,7 +27,7 @@ namespace TravelMate.App.Services
         {
             if (flight == null) throw new ArgumentException("Flight cannot be null.");
             if (flight.SeatsAvailable < 0) throw new InventoryUnavailableException("Seats available cannot be negative.");
-            if (flight.Price < 0) throw new ArgumentException("Flight price cannot be negative.");
+            if (flight.Price <= 0) throw new ArgumentException("Flight price must be greater than zero.");
         }
     }
 }

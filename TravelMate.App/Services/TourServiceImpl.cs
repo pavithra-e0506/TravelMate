@@ -27,7 +27,7 @@ namespace TravelMate.App.Services
         {
             if (tour == null) throw new ArgumentException("Tour cannot be null.");
             if (tour.SlotsAvailable < 0) throw new InventoryUnavailableException("Slots available cannot be negative.");
-            if (tour.Price < 0) throw new ArgumentException("Tour price cannot be negative.");
+            if (tour.Price <= 0) throw new ArgumentException("Tour price must be greater than zero.");
         }
     }
 }

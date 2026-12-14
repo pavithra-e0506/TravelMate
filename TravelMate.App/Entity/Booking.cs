@@ -14,6 +14,7 @@ namespace TravelMate.App.Entity
         private int _referenceId;
         private string _status = "Confirmed";
         private decimal _totalAmount;
+        private int _nights = 1;
 
         protected Booking()
         {
@@ -50,6 +51,7 @@ namespace TravelMate.App.Entity
         public int ReferenceID { get => _referenceId; set => _referenceId = value; }
         public string Status { get => _status; set => _status = value; }
         public decimal TotalAmount { get => _totalAmount; set => _totalAmount = value; }
+        public int Nights { get => _nights; set => _nights = value > 0 ? value : 1; }
 
         public virtual void Confirm()
         {
@@ -87,7 +89,6 @@ namespace TravelMate.App.Entity
         private Flight? _flight;
         private Hotel? _hotel;
         private Tour? _tour;
-        private int _nights = 1;
         public const decimal BundleDiscountRate = 0.10m;
 
         public PackageBooking() : base() { BookingType = "Package"; }
@@ -101,7 +102,6 @@ namespace TravelMate.App.Entity
         public Flight? Flight { get => _flight; set => _flight = value; }
         public Hotel? Hotel { get => _hotel; set => _hotel = value; }
         public Tour? Tour { get => _tour; set => _tour = value; }
-        public int Nights { get => _nights; set => _nights = value > 0 ? value : 1; }
 
         public decimal CalculateTotal()
         {

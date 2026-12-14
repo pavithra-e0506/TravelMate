@@ -33,15 +33,34 @@ namespace TravelMate.App.Services
             var customer = _customerDao.GetById(booking.CustomerID);
             if (booking.BookingType == "Flight") ValidatePassport(customer);
 
-            IBookable item = booking.BookingType switch
+            if (booking.BookingType == "Flight")
             {
-                "Flight" => _flightDao.GetById(booking.ReferenceID),
-                "Hotel" => _hotelDao.GetById(booking.ReferenceID),
-                "Tour" => _tourDao.GetById(booking.ReferenceID),
-                _ => throw new ArgumentException("Invalid booking type.")
-            };
+                var flight = _flightDao.GetById(booking.ReferenceID);
+                flight.Reserve(1);
+                booking.TotalAmount = flight.Price;
+            }
+            else if (booking.BookingType == "Hotel")
+            {
+                var hotel = _hotelDao.GetById(booking.ReferenceID);
+                hotel.Reserve(booking.Nights > 0 ? booking.Nights : 1);
+                booking.Nights = booking.Nights > 0 ? booking.Nights : 1;
+                booking.TotalAmount = hotel.PricePerNight * booking.Nights;
+            }
+            else if (booking.BookingType == "Tour")
+            {
+                var tour = _tourDao.GetById(booking.ReferenceID);
+                tour.Reserve(1);
+                booking.TotalAmount = tour.Price;
+            }
+            else if (booking is PackageBooking package)
+            {
+                var flight = package.Flight ?? _flightDao.GetById(package.ReferenceID);
+                var hotel = package.Hotel ?? throw new ArgumentException("A package requires a hotel.");
+                var tour = package.Tour ?? throw new ArgumentException("A package requires a tour.");
+                flight.Reserve(1); hotel.Reserve(package.Nights); tour.Reserve(1);
+                booking.TotalAmount = package.CalculateTotal();
+            }
 
-            item.Reserve(1);
             _bookingDao.Add(booking);
         }
 
@@ -84,6 +103,7 @@ namespace TravelMate.App.Services
                 "flight" => "Flight",
                 "hotel" => "Hotel",
                 "tour" => "Tour",
+                "package" => "Package",
                 _ => throw new ArgumentException($"Invalid booking type '{type}'. Allowed values: Flight, Hotel, Tour.")
             };
         }
